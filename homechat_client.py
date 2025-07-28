@@ -53,7 +53,7 @@ def main():
         print("\nGo on?")
         user_input = input("> ").strip()
         
-        if user_input.lower() == "that's all":
+        if user_input.lower() in ["that's all", "that is all"]:
             print("Goodbye!")
             break
         

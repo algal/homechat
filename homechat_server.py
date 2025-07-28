@@ -14,16 +14,43 @@ import uuid
 from typing import Dict, List
 from datetime import datetime
 import logging
+import json
+from pathlib import Path
 from litellm import completion
 
 # Configure logging
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Home Chat Server", version="1.0.0")
 
-# In-memory session storage (use Redis/database in production)
+# In-memory session storage
 sessions: Dict[str, Dict] = {}
+
+# Save sessions to JSON for debugging
+SESSIONS_FILE = Path("sessions.json")
+
+def save_sessions():
+    """Save current sessions to JSON file for debugging"""
+    try:
+        # Convert datetime objects to strings for JSON serialization
+        serializable_sessions = {}
+        for session_id, session in sessions.items():
+            serializable_sessions[session_id] = {
+                'created_at': session['created_at'].isoformat(),
+                'messages': [
+                    {
+                        **msg,
+                        'timestamp': msg['timestamp'].isoformat()
+                    } for msg in session['messages']
+                ]
+            }
+        
+        with open(SESSIONS_FILE, 'w') as f:
+            json.dump(serializable_sessions, f, indent=2)
+        logger.debug(f"Saved {len(sessions)} sessions to {SESSIONS_FILE}")
+    except Exception as e:
+        logger.error(f"Error saving sessions: {e}")
 
 # Default model - can be overridden via environment variable  
 DEFAULT_MODEL = "openai/gpt-4o-search-preview"
@@ -143,6 +170,7 @@ async def chat(message: ChatMessage):
         "reply": reply,
         "timestamp": datetime.now()
     })
+    save_sessions()
     
     logger.debug(f"Chat response - Session: {message.session_id}, Reply: '{reply}'")
     return ChatResponse(reply=reply)
