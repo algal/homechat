@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
@@ -19,7 +19,7 @@ from pathlib import Path
 from litellm import completion
 
 # Configure logging
-logging.basicConfig(level=logging.DEBUG)
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Home Chat Server", version="1.0.0")
@@ -53,7 +53,7 @@ def save_sessions():
         logger.error(f"Error saving sessions: {e}")
 
 # Default model - can be overridden via environment variable  
-DEFAULT_MODEL = "openai/gpt-4o-search-preview"
+DEFAULT_MODEL = "anthropic/claude-3-5-sonnet-20241022"
 
 # System prompt
 
@@ -150,19 +150,31 @@ async def chat(message: ChatMessage):
     conversation_messages.append({"role": "user", "content": message.text})
     
     try:
-        # Call LiteLLM
-        logger.debug(f"Calling LiteLLM with {len(conversation_messages)} messages")
-        response = completion(
-            model=DEFAULT_MODEL,
-            messages=conversation_messages,
-            web_search_options={"search_context_size": "medium"}
-        )
-        reply = response.choices[0].message.content
-        logger.debug(f"LiteLLM response received, length: {len(reply)}")
+        # Call LiteLLM with retry for overloaded errors
+        import time
+        for attempt in range(3):
+            try:
+                logger.debug(f"Calling LiteLLM with {len(conversation_messages)} messages (attempt {attempt + 1})")
+                response = completion(
+                    model=DEFAULT_MODEL,
+                    messages=conversation_messages,
+                    web_search_options={"search_context_size": "medium"}
+                )
+                reply = response.choices[0].message.content
+                logger.debug(f"LiteLLM response received, length: {len(reply)}")
+                break
+            except Exception as retry_error:
+                if "overloaded" in str(retry_error).lower() and attempt < 2:
+                    wait_time = (attempt + 1) * 2  # 2, 4 seconds
+                    logger.warning(f"API overloaded, retrying in {wait_time} seconds...")
+                    time.sleep(wait_time)
+                    continue
+                else:
+                    raise retry_error
         
     except Exception as e:
         logger.error(f"LiteLLM error: {e}")
-        reply = f"Sorry, I encountered an error: {str(e)}"
+        reply = f"Sorry, I'm temporarily unavailable. Please try again in a moment."
     
     # Store the message and reply in session
     sessions[message.session_id]["messages"].append({
