@@ -26,7 +26,7 @@ def create_session() -> Optional[str]:
 def send_message(session_id: str, text: str) -> Optional[str]:
     """Send message to server and return reply"""
     try:
-        with httpx.Client() as client:
+        with httpx.Client(timeout=60.0) as client:  # 60 second timeout for AI requests
             response = client.post(
                 f"{BASE_URL}/chat",
                 json={"session_id": session_id, "text": text}
