@@ -6,17 +6,27 @@
 # ]
 # ///
 
+import os
 import httpx
 import sys
 from typing import Optional
 
-BASE_URL = "http://localhost:7000"
+BASE_URL = os.getenv("HOMECHAT_BASE_URL", "http://localhost:7000").rstrip("/")
+API_TOKEN = os.getenv("HOMECHAT_API_TOKEN")
+SESSION_USER = os.getenv("HOMECHAT_USER")
+
+HEADERS = {}
+if API_TOKEN:
+    HEADERS["Authorization"] = f"Bearer {API_TOKEN}"
 
 def create_session() -> Optional[str]:
     """Create a new session and return session ID"""
     try:
-        with httpx.Client() as client:
-            response = client.post(f"{BASE_URL}/session")
+        with httpx.Client(headers=HEADERS) as client:
+            if SESSION_USER:
+                response = client.post(f"{BASE_URL}/session", json={"user": SESSION_USER})
+            else:
+                response = client.post(f"{BASE_URL}/session")
             response.raise_for_status()
             return response.json()["session_id"]
     except Exception as e:
@@ -26,7 +36,7 @@ def create_session() -> Optional[str]:
 def send_message(session_id: str, text: str) -> Optional[str]:
     """Send message to server and return reply"""
     try:
-        with httpx.Client(timeout=60.0) as client:  # 60 second timeout for AI requests
+        with httpx.Client(timeout=60.0, headers=HEADERS) as client:  # 60 second timeout for AI requests
             response = client.post(
                 f"{BASE_URL}/chat",
                 json={"session_id": session_id, "text": text}
@@ -47,16 +57,16 @@ def main():
         sys.exit(1)
     
     print(f"Session created: {session_id}")
-    
+
     # Chat loop
     while True:
         print("\nGo on?")
         user_input = input("> ").strip()
-        
-        if user_input.lower() in ["that's all", "that is all"]:
+
+        if user_input.lower() in ["that's all", "that is all", "that’s all"]:
             print("Goodbye!")
             break
-        
+
         if not user_input:
             continue
         
